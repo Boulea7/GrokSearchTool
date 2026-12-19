@@ -9,7 +9,7 @@ GrokSearch はローカルで動作する MCP サーバーです。アシスタ�
 ## 最初の検索で出典を確かめる
 
 1. [インストール手順](#インストール)に沿ってローカルの `stdio` クライアントを設定します。まずは `GROK_API_URL` と `GROK_API_KEY` だけで検索できます。キーはチャットに貼り付けず、手元で設定してください。
-2. アシスタントに `get_config_info` を呼び出してもらい、`doctor.status` と `feature_readiness.web_search.status` を確認します。診断中に実際のリクエストが送信される場合があります。
+2. アシスタントに `get_config_info` を呼び出してもらいます。診断時には実際のリクエストが送信される場合があります。検索が使える場合、`feature_readiness.web_search.status` は `ready` です。Tavily と Firecrawl が両方とも未設定だと、`web_fetch` と `web_map` は `not_ready` になり、検索が使えても `doctor.status` が `partial` になることがあります。
 3. 同じ MCP サーバープロセスで両方のツールを呼び出すよう、次のように依頼します。
 
 > Python 3.11 の tomllib で TOML ファイルに書き込めるか、web_search で調べてください。返された session_id を get_sources に渡し、回答の根拠となる Python 公式ドキュメントへのリンクを示してください。
@@ -83,6 +83,17 @@ wrapper はあえて scalar shim 入力を保っており、`depends_on` は CSV
 - ローカル worktree や過去の remote 名は、現在の公開インストール元として読まないでください。
 
 ### MCP として追加
+
+**Grok での検索だけを使う場合**、クライアントから MCP プロセスに `GROK_API_URL` と `GROK_API_KEY` を渡せるなら、次のように `env` を省略してください。オプションの設定をプロジェクトの `.env.local` から読む場合も、空の値で上書きしないよう、各クライアントの設定例から該当項目を削除します。
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**クライアント別の設定例**
 
 2 つの `GROK_*` の値を手元で置き換えてください。以下の 3 種類の設定例では、Tavily を使わない場合は `TAVILY_API_KEY` と `TAVILY_API_URL` を、Firecrawl を使わない場合は `FIRECRAWL_API_KEY` を削除してください。空文字列でもプロジェクトの環境ファイルの値を上書きします。JSON の末尾に余分なカンマが残らないようにしてください。
 

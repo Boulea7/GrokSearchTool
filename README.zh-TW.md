@@ -9,7 +9,7 @@ GrokSearch 是在本機執行的 MCP 伺服器。助理可透過 Grok 搜尋資�
 ## 第一次搜尋就核對出處
 
 1. 依照[安裝說明](#安裝)設定本機 `stdio` 用戶端。只需在本機設定 `GROK_API_URL` 和 `GROK_API_KEY`。請勿將金鑰貼到對話中。
-2. 請助理呼叫 `get_config_info`，查看 `doctor.status` 和 `feature_readiness.web_search.status`。診斷時可能會實際發送請求。
+2. 請助理呼叫 `get_config_info`。診斷時會嘗試發送實際請求。搜尋可用時，`feature_readiness.web_search.status` 會是 `ready`。未設定 Tavily 和 Firecrawl 時，`web_fetch` 與 `web_map` 會顯示 `not_ready`，此時 `doctor.status` 可能是 `partial`。
 3. 在同一個 MCP 伺服器程序中試試以下要求。
 
 > 用 web_search 查 Python 3.11 標準函式庫新增的 tomllib 能否寫入 TOML 檔案。將傳回的 session_id 交給 get_sources，列出可佐證結論的 Python 官方文件連結。
@@ -83,6 +83,17 @@ wrapper 目前刻意維持標量 shim 輸入，例如 CSV 形式的 `depends_on`
 - 本地工作樹或歷史遠端命名，不應被理解成目前的公開安裝來源。
 
 ### 安裝為 MCP
+
+**只用 Grok 搜尋**時，若用戶端能將 `GROK_API_URL` 和 `GROK_API_KEY` 傳給 MCP 子行程，可使用下方的伺服器設定，省略整個 `env`。若從專案的 `.env.local` 讀取選用服務設定，請從各用戶端範例中刪除對應欄位，避免空值覆蓋本機設定。
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**完整用戶端設定**
 
 請在本機替換兩個 `GROK_*` 範例值。以下三種用戶端設定都包含選填項目。未使用 Tavily 時請刪除 `TAVILY_API_KEY` 和 `TAVILY_API_URL`，未使用 Firecrawl 時請刪除 `FIRECRAWL_API_KEY`。空字串會覆蓋專案環境檔中的值。編輯 JSON 後請移除結尾多餘的逗號。
 

@@ -21,7 +21,7 @@ GrokSearch 是基于 FastMCP 的本地 MCP 服务器。助手可以用 Grok 查�
 ### 第一次搜索就核对出处
 
 1. 按[安装说明](#二安装)接入本地 `stdio` 客户端。只需在本机设置 `GROK_API_URL` 和 `GROK_API_KEY`。请勿把密钥发到聊天中。
-2. 让助手调用 `get_config_info`，查看 `doctor.status` 和 `feature_readiness.web_search.status`。诊断可能发出真实请求。
+2. 让助手调用 `get_config_info`。诊断会尝试真实请求。搜索可用时 `feature_readiness.web_search.status` 为 `ready`。未配置 Tavily 和 Firecrawl 时，`web_fetch` 与 `web_map` 会显示 `not_ready`，此时 `doctor.status` 可能为 `partial`。
 3. 在同一个 MCP 服务进程中试试下面的请求。
 
 > 用 web_search 查 Python 3.11 标准库新增的 tomllib 能否写入 TOML 文件。把返回的 session_id 传给 get_sources，列出支持结论的 Python 官方文档链接。
@@ -77,10 +77,10 @@ https://github.com/Boulea7/GrokSearchTool
 1. 先阅读仓库 README，以及 docs/COMPATIBILITY.md、docs/HOSTS.md 和 docs/host-assets/grok-search-stdio.json。
 2. 默认使用 release tag v1.2.0 安装；除非我明确要求，不要使用 main 分支。
 3. 根据目标宿主写入本地 MCP 配置，不要把真实 key 写入 Git 仓库。
-4. 从本机环境读取 GROK_API_URL 和 GROK_API_KEY。未配置时告诉我在哪里填写，切勿索取或回显密钥。仅在已配置时启用可选服务。
+4. 只生成占位配置，告诉我在哪里设置 GROK_API_URL 和 GROK_API_KEY。不要读取或输出密钥、环境变量值或本地密钥文件。等我在本机配置好并确认后再验证。
 5. 安装后执行 smoke test：get_config_info、web_search、get_sources；如果配置了 Tavily，再测 web_map；如果配置了 Tavily 或 Firecrawl，再测 web_fetch。
 6. 如果目标宿主支持自定义规则、记忆或 skill，请在对应的宿主原生配置里加入搜索使用规则，并避免提交真实 key。Claude Code / Codex 可直接使用 docs/host-assets 里的规则资产；简短版是：涉及最新资料、网页来源核验、技术文档查询、产品调研或需要引用来源时，优先使用 GrokSearch MCP / companion skill；planning 工具可用时复杂问题优先走 plan_* -> web_search，否则直接 web_search；需要来源时用 get_sources；deep research 工具可用时长时间研究任务使用 deep_research_* 或 grok-search-research CLI。
-7. 最后告诉我：写入了哪些本地配置文件、哪些 key 已做脱敏、每个 smoke test 的结果、还有哪些能力因为缺少 Tavily / Firecrawl 等配置而不可用。
+7. 最后告诉我：写入了哪些本地配置文件、每个 smoke test 的结果、还有哪些能力因为缺少 Tavily / Firecrawl 等配置而不可用。
 ```
 
 ### 支持级别
@@ -119,6 +119,17 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 claude mcp remove grok-search
 ```
 
+
+**只用 Grok 搜索**时，如果客户端能把 `GROK_API_URL` 和 `GROK_API_KEY` 传给 MCP 子进程，可用下面的服务配置，省略整个 `env`。如果从项目的 `.env.local` 读取可选服务配置，也请从下方各客户端示例中删掉对应字段，避免空值覆盖本机配置。
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**完整客户端配置**
 
 在本机替换两个 `GROK_*` 示例值，使用兼容 OpenAI 的 Grok 接口。以下三种客户端配置都包含可选项。不用 Tavily 时删除 `TAVILY_API_KEY` 和 `TAVILY_API_URL`，不用 Firecrawl 时删除 `FIRECRAWL_API_KEY`。空字符串会覆盖项目环境文件中的值。删除 JSON 末尾的字段时，请一并去掉多余的逗号。
 

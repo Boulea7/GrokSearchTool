@@ -14,7 +14,7 @@ GrokSearch is a local MCP server that lets an assistant search with Grok, inspec
 ## Verify your first answer
 
 1. Follow the [installation steps](#installation) for your local `stdio` client. Set only `GROK_API_URL` and `GROK_API_KEY` to start. Keep keys out of chat.
-2. Ask the assistant to call `get_config_info` and check `doctor.status` and `feature_readiness.web_search.status`. Diagnostics can make live requests.
+2. Ask the assistant to call `get_config_info`. Diagnostics can make live requests. Look for `feature_readiness.web_search.status` set to `ready`. With neither Tavily nor Firecrawl configured, `web_fetch` and `web_map` report `not_ready`, so `doctor.status` can be `partial` even when search works.
 3. Try this prompt with both calls going to the same MCP server process.
 
 > Use web_search to check whether Python 3.11’s tomllib can write TOML files. Pass the returned session_id to get_sources and link to the official Python documentation that supports the answer.
@@ -97,10 +97,10 @@ Requirements:
 1. Read the repository README, docs/COMPATIBILITY.md, docs/HOSTS.md, and docs/host-assets/grok-search-stdio.json first.
 2. Install from release tag v1.2.0 by default; do not use main unless I explicitly ask for it.
 3. Write local MCP configuration for the target host, and never commit real keys to Git.
-4. Read GROK_API_URL and GROK_API_KEY from the local environment. If missing, tell me where to set them. Never ask for or display keys. Use optional providers only when configured.
+4. Write placeholders only. Tell me where to set GROK_API_URL and GROK_API_KEY. Do not read or print secrets, environment values or credential files. Wait for me to confirm local setup before testing.
 5. Run smoke tests after installation: get_config_info, web_search, get_sources; if Tavily is configured, also test web_map; if Tavily or Firecrawl is configured, also test web_fetch.
 6. If the target host supports custom rules, memory, or skills, add a local search-use rule. Claude Code / Codex can use the docs/host-assets rule files directly. Short version: for current information, web source verification, technical docs lookup, product research, or source-backed answers, prefer GrokSearch MCP / companion skill; when planning tools are enabled, use plan_* -> web_search for complex questions, otherwise use web_search directly; use get_sources when sources matter; when deep research tools are enabled, use deep_research_* or the grok-search-research CLI for long research jobs.
-7. Report which local config files changed, which keys were masked, the result of each smoke test, and which capabilities remain unavailable because Tavily / Firecrawl or other optional providers are missing.
+7. Report which local config files changed, the result of each smoke test, and which capabilities remain unavailable because Tavily / Firecrawl or other optional providers are missing.
 ```
 
 ### Support levels
@@ -119,6 +119,17 @@ Notes:
 - The installation snippets below intentionally use release tag `v1.2.0`; change it to `main` only when you explicitly want the development branch.
 
 ### Add as an MCP server
+
+**Grok search only.** If your client passes `GROK_API_URL` and `GROK_API_KEY` to the MCP process, use this server entry without an `env` block. If optional settings come from the project’s `.env.local`, omit their fields from the client examples below so that empty values cannot override them.
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**Full client examples**
 
 Replace both `GROK_*` values locally. In all three client examples, remove `TAVILY_API_KEY` and `TAVILY_API_URL` if you do not use Tavily, and remove `FIRECRAWL_API_KEY` if you do not use Firecrawl. Empty strings override project environment files. Remove any trailing comma in JSON.
 
