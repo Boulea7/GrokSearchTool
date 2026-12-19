@@ -1,12 +1,22 @@
 ![GrokSearch banner](./images/groksearch-banner-v2.png)
 
-[简体中文](README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | 日本語 | [Русский](README.ru.md)
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · 日本語 · [Русский](README.ru.md)
 
 # GrokSearch
 
-GrokSearch は、素早く信頼できるソース付き Web コンテキストを必要とするアシスタントや汎用クライアント向けに独立運用されている MCP サーバーです。
+GrokSearch はローカルで動作する MCP サーバーです。アシスタントは Grok で検索し、回答と出典を別々に取得できます。原文の取得には Tavily または Firecrawl を使います。複雑な質問は `plan_* -> web_search` の順で調べ、長時間の調査は `deep_research_*` や `grok-search-research` CLI で進捗を確認したり再開したりできます。
 
-`Grok` の検索能力と `Tavily` / `Firecrawl` の抽出能力を組み合わせ、軽量な検索、ソース確認、対象ページ取得、そして複雑な検索に対する推奨コア経路 `plan_* -> web_search` を支える MCP ツール群を提供します。計画の価値が低い明確な単発検索では、直接 `web_search` を呼ぶこともできます。より重い探索タスクについては、進階 `deep research` レイヤーも利用できます。
+## 最初の検索で出典を確かめる
+
+1. [インストール手順](#インストール)に沿ってローカルの `stdio` クライアントを設定します。まずは `GROK_API_URL` と `GROK_API_KEY` だけで検索できます。キーはチャットに貼り付けず、手元で設定してください。
+2. アシスタントに `get_config_info` を呼び出してもらいます。診断時には実際のリクエストが送信される場合があります。検索が使える場合、`feature_readiness.web_search.status` は `ready` です。Tavily と Firecrawl が両方とも未設定だと、`web_fetch` と `web_map` は `not_ready` になり、検索が使えても `doctor.status` が `partial` になることがあります。
+3. 同じ MCP サーバープロセスで両方のツールを呼び出すよう、次のように依頼します。
+
+> Python 3.11 の tomllib で TOML ファイルに書き込めるか、web_search で調べてください。返された session_id を get_sources に渡し、回答の根拠となる Python 公式ドキュメントへのリンクを示してください。
+
+`source_state=empty` の場合、確認できる出典はありません。`session_id_not_found_or_expired` が出たら再検索し、新しい ID を使ってください。`web_map` には Tavily を有効にする必要があります。
+
+[クライアント設定](docs/HOSTS.md) · [出典のキャッシュとエラー](docs/GET_SOURCES_LIFECYCLE.md)
 
 ## 概要
 
@@ -74,6 +84,19 @@ wrapper はあえて scalar shim 入力を保っており、`depends_on` は CSV
 
 ### MCP として追加
 
+**Grok での検索だけを使う場合**、クライアントから MCP プロセスに `GROK_API_URL` と `GROK_API_KEY` を渡せるなら、次のように `env` を省略してください。オプションの設定をプロジェクトの `.env.local` から読む場合も、空の値で上書きしないよう、各クライアントの設定例から該当項目を削除します。
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**クライアント別の設定例**
+
+2 つの `GROK_*` の値を手元で置き換えてください。以下の 3 種類の設定例では、Tavily を使わない場合は `TAVILY_API_KEY` と `TAVILY_API_URL` を、Firecrawl を使わない場合は `FIRECRAWL_API_KEY` を削除してください。空文字列でもプロジェクトの環境ファイルの値を上書きします。JSON の末尾に余分なカンマが残らないようにしてください。
+
 ```bash
 claude mcp add-json grok-search --scope user '{
   "type": "stdio",
@@ -86,9 +109,9 @@ claude mcp add-json grok-search --scope user '{
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }'
 ```
@@ -107,9 +130,9 @@ args = ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-
 [mcp_servers.grok-search.env]
 GROK_API_URL = "https://api.example.com/v1"
 GROK_API_KEY = "your-grok-api-key"
-TAVILY_API_KEY = "tvly-your-tavily-key"
+TAVILY_API_KEY = ""
 TAVILY_API_URL = "https://api.tavily.com"
-FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
+FIRECRAWL_API_KEY = ""
 ```
 
 プロジェクトレベルの `.codex/config.toml` を使う場合は、実際のキーをリポジトリにコミットしないでください。このリポジトリは `.codex/` を既定で無視します。ローカル開発では、機密値を無視対象の `.env.local` に置く運用を推奨します。
@@ -127,9 +150,9 @@ FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }
 ```

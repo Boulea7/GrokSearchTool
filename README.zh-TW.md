@@ -1,12 +1,22 @@
 ![GrokSearch banner](./images/groksearch-banner-v2.png)
 
-[簡體中文](README.md) | 繁體中文 | [English](README.en.md) | [日本語](README.ja.md) | [Русский](README.ru.md)
+[简体中文](README.md) · 繁體中文 · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
 # GrokSearch
 
-GrokSearch 是一個獨立維護的 MCP 伺服器，面向需要快速、可靠、可核驗來源的網頁上下文能力的助理與通用客戶端。
+GrokSearch 是在本機執行的 MCP 伺服器。助理可透過 Grok 搜尋資料，分別讀取答案和來源，再用 Tavily 或 Firecrawl 擷取原文。複雜問題建議先用 `plan_* -> web_search` 拆解查詢。長時間的研究工作可透過 `deep_research_*` 或 `grok-search-research` CLI 追蹤與續跑。
 
-它整合 `Grok` 搜尋與 `Tavily`、`Firecrawl` 擷取能力，提供適合輕量查詢、來源核對、聚焦抓取，並以 `plan_* -> web_search` 為推薦核心路徑的 MCP 工具面；對於明確單跳、低歧義且規劃收益很低的查詢，也允許直接呼叫 `web_search`；對更重的探索任務，現在提供進階 `deep research` 層。
+## 第一次搜尋就核對出處
+
+1. 依照[安裝說明](#安裝)設定本機 `stdio` 用戶端。只需在本機設定 `GROK_API_URL` 和 `GROK_API_KEY`。請勿將金鑰貼到對話中。
+2. 請助理呼叫 `get_config_info`。診斷時會嘗試發送實際請求。搜尋可用時，`feature_readiness.web_search.status` 會是 `ready`。未設定 Tavily 和 Firecrawl 時，`web_fetch` 與 `web_map` 會顯示 `not_ready`，此時 `doctor.status` 可能是 `partial`。
+3. 在同一個 MCP 伺服器程序中試試以下要求。
+
+> 用 web_search 查 Python 3.11 標準函式庫新增的 tomllib 能否寫入 TOML 檔案。將傳回的 session_id 交給 get_sources，列出可佐證結論的 Python 官方文件連結。
+
+若 `source_state=empty`，這次搜尋沒有可核對的來源。若出現 `session_id_not_found_or_expired`，請重新搜尋並使用新 ID。擷取網頁可選用 Tavily 或 Firecrawl，`web_map` 則需要啟用 Tavily。
+
+[用戶端設定](docs/HOSTS.md) · [來源快取與錯誤處理](docs/GET_SOURCES_LIFECYCLE.md)
 
 ## 功能概覽
 
@@ -74,6 +84,19 @@ wrapper 目前刻意維持標量 shim 輸入，例如 CSV 形式的 `depends_on`
 
 ### 安裝為 MCP
 
+**只用 Grok 搜尋**時，若用戶端能將 `GROK_API_URL` 和 `GROK_API_KEY` 傳給 MCP 子行程，可使用下方的伺服器設定，省略整個 `env`。若從專案的 `.env.local` 讀取選用服務設定，請從各用戶端範例中刪除對應欄位，避免空值覆蓋本機設定。
+
+```json
+{
+  "command": "uvx",
+  "args": ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-search"]
+}
+```
+
+**完整用戶端設定**
+
+請在本機替換兩個 `GROK_*` 範例值。以下三種用戶端設定都包含選填項目。未使用 Tavily 時請刪除 `TAVILY_API_KEY` 和 `TAVILY_API_URL`，未使用 Firecrawl 時請刪除 `FIRECRAWL_API_KEY`。空字串會覆蓋專案環境檔中的值。編輯 JSON 後請移除結尾多餘的逗號。
+
 ```bash
 claude mcp add-json grok-search --scope user '{
   "type": "stdio",
@@ -86,9 +109,9 @@ claude mcp add-json grok-search --scope user '{
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }'
 ```
@@ -107,9 +130,9 @@ args = ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-
 [mcp_servers.grok-search.env]
 GROK_API_URL = "https://api.example.com/v1"
 GROK_API_KEY = "your-grok-api-key"
-TAVILY_API_KEY = "tvly-your-tavily-key"
+TAVILY_API_KEY = ""
 TAVILY_API_URL = "https://api.tavily.com"
-FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
+FIRECRAWL_API_KEY = ""
 ```
 
 若使用專案級 `.codex/config.toml`，建議不要直接把真實 key 提交到倉庫；本倉庫預設忽略 `.codex/`。本地開發更推薦把敏感變數寫入已忽略的 `.env.local`。
@@ -127,9 +150,9 @@ FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }
 ```
