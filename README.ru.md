@@ -1,12 +1,22 @@
 ![GrokSearch banner](./images/groksearch-banner-v2.png)
 
-[简体中文](README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [日本語](README.ja.md) | Русский
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · Русский
 
 # GrokSearch
 
-GrokSearch — это независимо поддерживаемый MCP-сервер для ассистентов и клиентов, которым нужен быстрый, надёжный и подтверждаемый источниками веб-контекст.
+GrokSearch — локальный MCP-сервер. С ним ассистент может искать информацию через Grok, получать список источников отдельно от ответа и загружать страницы через Tavily или Firecrawl. Сложный запрос удобно разбить на части с помощью `plan_* -> web_search`. Следить за ходом длительного исследования и возобновлять его можно через `deep_research_*` или утилиту `grok-search-research`.
 
-Он объединяет поиск через `Grok` и извлечение контента через `Tavily` / `Firecrawl`, предоставляя лёгкий MCP-набор инструментов для поиска, проверки источников, выборочного извлечения страниц и рекомендуемого основного маршрута `plan_* -> web_search` для сложных запросов. Для ясных одношаговых запросов с низкой неоднозначностью также допустим прямой вызов `web_search`. Для более тяжёлых задач теперь доступен отдельный продвинутый слой `deep research`.
+## Как проверить первый ответ
+
+1. [Настройте клиент](#установка) для локального подключения по `stdio`. Для начала достаточно задать `GROK_API_URL` и `GROK_API_KEY` на своём компьютере. Не отправляйте ключи в чат.
+2. Попросите ассистента вызвать `get_config_info` и проверьте `doctor.status` и `feature_readiness.web_search.status`. При диагностике сервер может отправлять реальные запросы.
+3. Попробуйте следующий запрос. Оба вызова должен обработать один и тот же процесс MCP-сервера.
+
+> Проверь через web_search, можно ли записывать файлы TOML с помощью модуля tomllib в Python 3.11. Передай полученный session_id в get_sources и приведи ссылку на официальную документацию Python, которая подтверждает ответ.
+
+Если `source_state=empty`, для этого запроса нет источников для проверки. При ошибке `session_id_not_found_or_expired` повторите поиск и используйте новый идентификатор. Для `web_map` нужно включить Tavily.
+
+[Настройка клиентов](docs/HOSTS.md) · [Кеш источников и ошибки](docs/GET_SOURCES_LIFECYCLE.md)
 
 ## Обзор
 
@@ -74,6 +84,8 @@ wrapper'ы намеренно сохраняют scalar shim-входы: `depend
 
 ### Добавление как MCP
 
+Замените оба значения `GROK_*` на своём компьютере. Во всех трёх примерах удалите `TAVILY_API_KEY` и `TAVILY_API_URL`, если не используете Tavily, и `FIRECRAWL_API_KEY`, если не используете Firecrawl. Даже пустые строки переопределяют значения из файлов окружения проекта. Уберите лишнюю запятую в конце объекта JSON.
+
 ```bash
 claude mcp add-json grok-search --scope user '{
   "type": "stdio",
@@ -86,9 +98,9 @@ claude mcp add-json grok-search --scope user '{
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }'
 ```
@@ -107,9 +119,9 @@ args = ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-
 [mcp_servers.grok-search.env]
 GROK_API_URL = "https://api.example.com/v1"
 GROK_API_KEY = "your-grok-api-key"
-TAVILY_API_KEY = "tvly-your-tavily-key"
+TAVILY_API_KEY = ""
 TAVILY_API_URL = "https://api.tavily.com"
-FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
+FIRECRAWL_API_KEY = ""
 ```
 
 Если вы используете проектный `.codex/config.toml`, не коммитьте в репозиторий реальные ключи. Этот репозиторий по умолчанию игнорирует `.codex/`. Для локальной разработки безопаснее держать секреты в игнорируемом `.env.local`.
@@ -127,9 +139,9 @@ FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }
 ```

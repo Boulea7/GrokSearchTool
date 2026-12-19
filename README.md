@@ -1,11 +1,9 @@
 ![GrokSearch banner](./images/groksearch-banner-v2.png)
 <div align="center">
 
-<!-- # Grok Search MCP -->
+# GrokSearch MCP
 
-[English](./README.en.md) | [繁體中文](./README.zh-TW.md) | 简体中文 | [日本語](./README.ja.md) | [Русский](./README.ru.md)
-
-**GrokSearch MCP：为 Claude Code、Codex、Cherry Studio 等客户端提供可核验来源的搜索、抓取、规划与深度研究能力**
+简体中文 · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
 [![Release](https://img.shields.io/github/v/release/Boulea7/GrokSearchTool?label=release)](https://github.com/Boulea7/GrokSearchTool/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Boulea7/GrokSearchTool/release-gates.yml?branch=main&label=release%20gates)](https://github.com/Boulea7/GrokSearchTool/actions)
@@ -18,26 +16,19 @@
 
 ## 一、概述
 
-GrokSearch MCP 是一个基于 FastMCP 构建的 MCP 服务器。它把 Grok 主搜索、Tavily / Firecrawl 抓取、结构化来源缓存、轻量规划和可恢复 deep research job 放进一套稳定工具面里，让 coding agent 在需要外部信息时能更快取得可核验上下文。
+GrokSearch 是基于 FastMCP 的本地 MCP 服务器。助手可以用 Grok 查找资料，分别读取答案与来源，再用 Tavily 或 Firecrawl 抓取原文核对。复杂问题可先用 `plan_* -> web_search` 拆分查询，长时间调研则可用 `deep_research_*` 或 `grok-search-research` CLI 跟踪和恢复任务。
 
-它不是浏览器自动化框架，也不是只返回一段搜索摘要的 wrapper。它更适合这些场景：
+### 第一次搜索就核对出处
 
-- 让代码助手在回答前查最新文档、API、公告或 issue
-- 把答案正文和来源列表分开，方便后续核验和引用
-- 抓取指定网页正文，或先用站点 map 找到正确文档页
-- 对复杂问题先规划，再按计划搜索和验证来源
-- 对多分钟研究任务使用可查询、可恢复的 deep research job
+1. 按[安装说明](#二安装)接入本地 `stdio` 客户端。只需在本机设置 `GROK_API_URL` 和 `GROK_API_KEY`。请勿把密钥发到聊天中。
+2. 让助手调用 `get_config_info`，查看 `doctor.status` 和 `feature_readiness.web_search.status`。诊断可能发出真实请求。
+3. 在同一个 MCP 服务进程中试试下面的请求。
 
-### 能力分层
+> 用 web_search 查 Python 3.11 标准库新增的 tomllib 能否写入 TOML 文件。把返回的 session_id 传给 get_sources，列出支持结论的 Python 官方文档链接。
 
-- `Grok` 负责主答案生成
-- `Tavily` 负责搜索控制、网页提取与站点映射
-- `Firecrawl` 负责抓取托底与补充信源
-- `plan_*` 负责复杂问题的轻量规划
-- `deep_research_*` 负责高级、异步、报告型深度研究任务
-- `get_sources` 负责把来源从“答案里的链接”升级成结构化可读取的信源数据
+若 `source_state=empty`，这次搜索没有可供核对的来源。若出现 `session_id_not_found_or_expired`，请重新搜索并使用新 ID。抓取正文可选 Tavily 或 Firecrawl，`web_map` 需要启用 Tavily。
 
-推荐主路径是 `plan_* -> web_search`，需要来源核对时再调用 `get_sources`。明确单跳、低歧义的问题可以直接调用 `web_search`。更重的研究任务进入 `deep_research_*`，本地长时间观察和 continuation 工作优先使用 CLI：`grok-search-research`。
+[客户端配置](docs/HOSTS.md) · [来源缓存与错误处理](docs/GET_SOURCES_LIFECYCLE.md)
 
 当前公开的 `stdio` 安装示例以维护中的发布仓库 `Boulea7/GrokSearchTool` 为准；本地开发工作区和历史远端命名不代表当前公开安装源。
 
@@ -58,24 +49,6 @@ Client / Assistant
           └─ web_map     -> Tavily Map
 ```
 
-### 核心价值
-
-- **答案与来源分离**：`web_search` 返回正文，`get_sources` 返回结构化来源，便于后续核验、排序和复用
-- **多 provider 协作**：Grok 负责主回答，Tavily 负责搜索控制 / 抓取 / 映射，Firecrawl 负责托底和补充
-- **轻量规划优先**：复杂任务先走 `plan_*`，简单任务直接搜，避免无意义的重编排
-- **深度研究独立分层**：高级研究走 `deep_research_*` 与 `grok-search-research`，不挤占默认轻路径
-- **面向真实运维**：内置 `get_config_info`、feature readiness、最小真实探针、稳定错误契约
-- **运行时安全边界**：对抓取/映射目标做 URL 边界收口，对诊断输出和来源 URL 做敏感信息遮罩
-- **兼容 OpenAI 风格接入**：可对接 Grok-compatible 服务，但实际兼容性仍取决于上游对 `/models` 与 `/chat/completions` 的实现
-
-### 三分钟快启
-
-1. 准备 `GROK_API_URL` 和 `GROK_API_KEY` 两个必填变量。
-2. 用下方 Claude Code、Codex 或 Cherry Studio 的 `stdio` 示例安装。
-3. 先调用 `get_config_info` 查看 `doctor.overall` 和 `feature_readiness`。
-4. 调用一次 `web_search`，再用返回的 `session_id` 调用 `get_sources`。
-5. 需要 `web_fetch` / `web_map` 时，再配置 Tavily 或 Firecrawl。
-
 旧版用户可直接看 [从旧版迁移](#从旧版迁移)；导入边界、`response_format`、URL 预检等细节放在 [兼容性说明](#兼容性说明) 和 [docs/COMPATIBILITY.md](./docs/COMPATIBILITY.md)。
 
 
@@ -89,7 +62,7 @@ Client / Assistant
 
 ### 用本地 coding agent 安装
 
-如果你已经在使用 Codex、Claude Code、Cline、Continue 或其他 coding agent，可以直接把下面这段提示词发给它，让它替你完成安装、配置和 smoke test。发送前请先替换尖括号里的占位符；只想最小配置时，填写 `GROK_API_URL` 与 `GROK_API_KEY` 即可，Tavily / Firecrawl 可以留空或删除。
+如果你已经在使用 Codex、Claude Code、Cline、Continue 或其他 coding agent，可以直接把下面这段提示词发给它，让它替你完成安装、配置和 smoke test。只需替换目标宿主，密钥由你在本机配置。
 
 ```text
 请帮我在本机安装 GrokSearch MCP，并把它接入我的本地 coding agent / chat 工具。
@@ -104,14 +77,7 @@ https://github.com/Boulea7/GrokSearchTool
 1. 先阅读仓库 README，以及 docs/COMPATIBILITY.md、docs/HOSTS.md 和 docs/host-assets/grok-search-stdio.json。
 2. 默认使用 release tag v1.2.0 安装；除非我明确要求，不要使用 main 分支。
 3. 根据目标宿主写入本地 MCP 配置，不要把真实 key 写入 Git 仓库。
-4. 基础配置如下：
-   GROK_API_URL="<你的 OpenAI-compatible Grok base URL，通常以 /v1 结尾>"
-   GROK_API_KEY="<你的 Grok API key>"
-   TAVILY_API_KEY="<可选；需要 web_map、Tavily web_fetch 或 supplemental search 时填写>"
-   TAVILY_API_URL="<可选；留空则使用项目默认值>"
-   FIRECRAWL_API_KEY="<可选；需要 Firecrawl fetch fallback 或 supplemental search 时填写>"
-   FIRECRAWL_API_URL="<可选；留空则使用项目默认值>"
-   GROK_MCP_DISABLED_TOOL_GROUPS="<可选；逗号分隔，可填 planning、deep_research、host_controls；留空表示全部启用>"
+4. 从本机环境读取 GROK_API_URL 和 GROK_API_KEY。未配置时告诉我在哪里填写，切勿索取或回显密钥。仅在已配置时启用可选服务。
 5. 安装后执行 smoke test：get_config_info、web_search、get_sources；如果配置了 Tavily，再测 web_map；如果配置了 Tavily 或 Firecrawl，再测 web_fetch。
 6. 如果目标宿主支持自定义规则、记忆或 skill，请在对应的宿主原生配置里加入搜索使用规则，并避免提交真实 key。Claude Code / Codex 可直接使用 docs/host-assets 里的规则资产；简短版是：涉及最新资料、网页来源核验、技术文档查询、产品调研或需要引用来源时，优先使用 GrokSearch MCP / companion skill；planning 工具可用时复杂问题优先走 plan_* -> web_search，否则直接 web_search；需要来源时用 get_sources；deep research 工具可用时长时间研究任务使用 deep_research_* 或 grok-search-research CLI。
 7. 最后告诉我：写入了哪些本地配置文件、哪些 key 已做脱敏、每个 smoke test 的结果、还有哪些能力因为缺少 Tavily / Firecrawl 等配置而不可用。
@@ -154,7 +120,7 @@ claude mcp remove grok-search
 ```
 
 
-将以下命令中的环境变量替换为你自己的值后执行。Grok 接口需为 OpenAI 兼容格式；Tavily 为可选配置，未配置时 `web_map` 不可用；若仅配置 Firecrawl，`web_fetch` 仍可用。
+在本机替换两个 `GROK_*` 示例值，使用兼容 OpenAI 的 Grok 接口。以下三种客户端配置都包含可选项。不用 Tavily 时删除 `TAVILY_API_KEY` 和 `TAVILY_API_URL`，不用 Firecrawl 时删除 `FIRECRAWL_API_KEY`。空字符串会覆盖项目环境文件中的值。删除 JSON 末尾的字段时，请一并去掉多余的逗号。
 
 ```bash
 claude mcp add-json grok-search --scope user '{
@@ -168,9 +134,9 @@ claude mcp add-json grok-search --scope user '{
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }'
 ```
@@ -189,9 +155,9 @@ args = ["--from", "git+https://github.com/Boulea7/GrokSearchTool@v1.2.0", "grok-
 [mcp_servers.grok-search.env]
 GROK_API_URL = "https://api.example.com/v1"
 GROK_API_KEY = "your-grok-api-key"
-TAVILY_API_KEY = "tvly-your-tavily-key"
+TAVILY_API_KEY = ""
 TAVILY_API_URL = "https://api.tavily.com"
-FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
+FIRECRAWL_API_KEY = ""
 ```
 
 若使用项目级 `.codex/config.toml`，建议不要直接把真实 key 提交到仓库；当前仓库默认忽略 `.codex/`。本地开发更推荐把敏感变量写入已忽略的 `.env.local`。
@@ -213,9 +179,9 @@ FIRECRAWL_API_KEY = "fc-your-firecrawl-key"
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
     "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
+    "TAVILY_API_KEY": "",
     "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "FIRECRAWL_API_KEY": ""
   }
 }
 ```
@@ -243,10 +209,7 @@ claude mcp add-json grok-search --scope user '{
   ],
   "env": {
     "GROK_API_URL": "https://api.example.com/v1",
-    "GROK_API_KEY": "your-grok-api-key",
-    "TAVILY_API_KEY": "tvly-your-tavily-key",
-    "TAVILY_API_URL": "https://api.tavily.com",
-    "FIRECRAWL_API_KEY": "fc-your-firecrawl-key"
+    "GROK_API_KEY": "your-grok-api-key"
   }
 }'
 ```
