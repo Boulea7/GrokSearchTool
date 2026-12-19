@@ -28,3 +28,8 @@ where = ["src"]
 [project.scripts]
 grok-search = "grok_search.server:main"
 grok-search-research = "grok_search.deep_research_cli:main"
+
+[tool.ruff.lint]
+# Keep the pre-0.16 defaults used by the project's release checks.
+# https://astral.sh/blog/ruff-v0.16.0
+select = ["E4", "E7", "E9", "F"]
