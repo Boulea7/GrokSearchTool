@@ -46,6 +46,14 @@ def _scan_url(
     return text[start:index], index
 
 
+def _is_markdown_destination(text: str, start: int) -> bool:
+    """Return whether a URL starts immediately after a Markdown link prefix."""
+    if start < 3 or text[start - 2 : start] != "](":
+        return False
+    title_start = text.rfind("[", 0, start - 2)
+    return title_start >= 0 and "]" not in text[title_start + 1 : start - 2]
+
+
 def extract_unique_urls(text: str) -> list[str]:
     """从文本中提取所有唯一 URL，按首次出现顺序排列"""
     seen: set[str] = set()
@@ -55,7 +63,7 @@ def extract_unique_urls(text: str) -> list[str]:
         url, end = _scan_url(
             text,
             m.start(),
-            markdown_destination=m.start() > 0 and text[m.start() - 1] == "(",
+            markdown_destination=_is_markdown_destination(text, m.start()),
         )
         url = url.rstrip('.,;:!?*_')
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)

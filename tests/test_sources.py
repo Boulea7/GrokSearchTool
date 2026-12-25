@@ -248,6 +248,27 @@ def test_extract_unique_urls_strips_wrapper_after_unmatched_url_parenthesis():
     assert extract_unique_urls(raw) == ["https://example.com/a_(b"]
 
 
+def test_extract_unique_urls_keeps_prose_punctuation_boundaries():
+    raw = "(https://example.com/，详见说明)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/"]
+
+
+def test_extract_unique_urls_splits_adjacent_prose_urls_on_unicode_punctuation():
+    raw = "(https://a.example/；https://b.example/)"
+
+    assert extract_unique_urls(raw) == ["https://a.example/", "https://b.example/"]
+
+
+def test_extract_sources_from_text_keeps_prose_punctuation_boundaries():
+    raw = "(https://a.example/；https://b.example/)"
+
+    assert extract_sources_from_text(raw) == [
+        {"url": "https://a.example/"},
+        {"url": "https://b.example/"},
+    ]
+
+
 def test_extract_unique_urls_keeps_query_after_balanced_parentheses():
     raw = "[Function](https://example.com/a_(b)?x=1)"
 
