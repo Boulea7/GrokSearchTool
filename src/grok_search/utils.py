@@ -8,14 +8,23 @@ _URL_START_PATTERN = re.compile(r'https?://', re.IGNORECASE)
 _URL_DELIMITERS = frozenset('<>"\'`，。、；：！？》）】')
 
 
-def _scan_url(text: str, start: int, *, allow_apostrophe: bool = False) -> tuple[str, int]:
+def _scan_url(
+    text: str, start: int, *, markdown_destination: bool = False
+) -> tuple[str, int]:
     """Scan a URL, treating only unmatched closing parentheses as boundaries."""
     index = start
     open_parentheses = 0
     wrapper_open = start > 0 and text[start - 1] == "("
     while index < len(text):
         char = text[index]
-        if char.isspace() or (char in _URL_DELIMITERS and not (allow_apostrophe and char == "'")):
+        if char.isspace():
+            break
+        # A Markdown destination ends at whitespace, an angle bracket, or its
+        # closing wrapper. Punctuation such as apostrophes and full-width
+        # commas can be part of the destination and must be preserved.
+        if markdown_destination and char in "<>":
+            break
+        if not markdown_destination and char in _URL_DELIMITERS:
             break
         if char == '(':
             open_parentheses += 1
@@ -46,7 +55,7 @@ def extract_unique_urls(text: str) -> list[str]:
         url, end = _scan_url(
             text,
             m.start(),
-            allow_apostrophe=m.start() > 0 and text[m.start() - 1] == "(",
+            markdown_destination=m.start() > 0 and text[m.start() - 1] == "(",
         )
         url = url.rstrip('.,;:!?*_')
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)

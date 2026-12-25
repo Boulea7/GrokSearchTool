@@ -273,6 +273,14 @@ def test_extract_sources_from_text_preserves_apostrophes_in_markdown_url():
     ]
 
 
+def test_extract_sources_from_text_preserves_unicode_punctuation_in_markdown_url():
+    raw = "[中文](https://zh.wikipedia.org/wiki/你好，世界)"
+
+    assert extract_sources_from_text(raw) == [
+        {"title": "中文", "url": "https://zh.wikipedia.org/wiki/你好，世界"}
+    ]
+
+
 def test_extract_unique_urls_accepts_mixed_case_scheme():
     raw = "Official docs: HTTPS://fastapi.tiangolo.com/"
 
