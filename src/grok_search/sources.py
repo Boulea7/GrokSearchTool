@@ -11,10 +11,13 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 from .config import config
-from .utils import extract_unique_urls
+from .utils import _scan_url, extract_unique_urls
 
 
-_MD_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)", re.IGNORECASE)
+_MD_LINK_PREFIX_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://)", re.IGNORECASE)
+# Kept for link-only line detection. URL extraction uses the balanced scanner
+# above instead of a regex that cannot represent nested parentheses.
+_MD_LINK_PATTERN = re.compile(r"\[[^\]]+\]\(https?://", re.IGNORECASE)
 _SOURCES_HEADING_PATTERN = re.compile(
     r"(?im)^"
     r"(?:#{1,6}\s*)?"
@@ -835,12 +838,16 @@ def extract_sources_from_text(text: str) -> list[dict]:
     sources: list[dict] = []
     seen: set[str] = set()
 
-    for title, url in _MD_LINK_PATTERN.findall(text or ""):
-        url = (url or "").strip()
+    source_text = text or ""
+    for match in _MD_LINK_PREFIX_PATTERN.finditer(source_text):
+        url, end = _scan_url(source_text, match.start(2))
+        if end >= len(source_text) or source_text[end] != ")":
+            continue
+        url = url.strip()
         if not url or url in seen:
             continue
         seen.add(url)
-        title = (title or "").strip()
+        title = match.group(1).strip()
         if title:
             sources.append({"title": title, "url": url})
         else:

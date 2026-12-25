@@ -2,22 +2,37 @@ from typing import List
 import re
 from .providers.base import SearchResult
 
-# Keep closing parentheses in the match because they are valid URL path
-# characters.  ``extract_unique_urls`` removes only unmatched wrappers below.
-_URL_PATTERN = re.compile(r'https?://[^\s<>"\'`，。、；：！？》）】]+', re.IGNORECASE)
+# Keep balanced closing parentheses in URL paths while treating unmatched
+# closing parentheses as surrounding prose or Markdown delimiters.
+_URL_START_PATTERN = re.compile(r'https?://', re.IGNORECASE)
+_URL_DELIMITERS = frozenset('<>"\'`，。、；：！？》）】')
+
+
+def _scan_url(text: str, start: int) -> tuple[str, int]:
+    """Scan a URL, treating only unmatched closing parentheses as boundaries."""
+    index = start
+    open_parentheses = 0
+    while index < len(text):
+        char = text[index]
+        if char.isspace() or char in _URL_DELIMITERS:
+            break
+        if char == '(':
+            open_parentheses += 1
+        elif char == ')':
+            if open_parentheses == 0:
+                break
+            open_parentheses -= 1
+        index += 1
+    return text[start:index], index
 
 
 def extract_unique_urls(text: str) -> list[str]:
     """从文本中提取所有唯一 URL，按首次出现顺序排列"""
     seen: set[str] = set()
     urls: list[str] = []
-    for m in _URL_PATTERN.finditer(text):
-        url = m.group().rstrip('.,;:!?*_')
-        # Markdown commonly wraps a URL in a closing ``)`` while URLs such as
-        # Wikipedia titles can contain balanced parentheses in their path.
-        # Remove only wrappers that have no corresponding opening parenthesis.
-        while url.endswith(")") and url.count(")") > url.count("("):
-            url = url[:-1]
+    for m in _URL_START_PATTERN.finditer(text):
+        url, _ = _scan_url(text, m.start())
+        url = url.rstrip('.,;:!?*_')
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
         if dedupe_key not in seen:
             seen.add(dedupe_key)

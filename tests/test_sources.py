@@ -4,6 +4,7 @@ import pytest
 
 from grok_search.sources import (
     SourcesCache,
+    extract_sources_from_text,
     merge_sources,
     new_session_id,
     sanitize_answer_text,
@@ -227,6 +228,23 @@ def test_extract_unique_urls_strips_markdown_wrapper_after_balanced_parentheses(
     urls = extract_unique_urls(raw)
 
     assert urls == ["https://en.wikipedia.org/wiki/Function_(mathematics)"]
+
+
+def test_extract_unique_urls_stops_at_adjacent_markdown_link_wrapper():
+    raw = "[A](https://a.example/),[B](https://b.example/)"
+
+    assert extract_unique_urls(raw) == ["https://a.example/", "https://b.example/"]
+
+
+def test_extract_sources_from_text_keeps_balanced_markdown_url_title():
+    raw = "[Function](https://en.wikipedia.org/wiki/Function_(mathematics))"
+
+    assert extract_sources_from_text(raw) == [
+        {
+            "title": "Function",
+            "url": "https://en.wikipedia.org/wiki/Function_(mathematics)",
+        }
+    ]
 
 
 def test_extract_unique_urls_accepts_mixed_case_scheme():
