@@ -236,6 +236,24 @@ def test_extract_unique_urls_stops_at_adjacent_markdown_link_wrapper():
     assert extract_unique_urls(raw) == ["https://a.example/", "https://b.example/"]
 
 
+def test_extract_unique_urls_skips_embedded_scheme_matches():
+    raw = "[Proxy](https://proxy.example/?url=https://target.example/article)"
+
+    assert extract_unique_urls(raw) == ["https://proxy.example/?url=https://target.example/article"]
+
+
+def test_extract_unique_urls_strips_wrapper_after_unmatched_url_parenthesis():
+    raw = "(https://example.com/a_(b)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/a_(b"]
+
+
+def test_extract_unique_urls_keeps_query_after_balanced_parentheses():
+    raw = "[Function](https://example.com/a_(b)?x=1)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/a_(b)?x=1"]
+
+
 def test_extract_sources_from_text_keeps_balanced_markdown_url_title():
     raw = "[Function](https://en.wikipedia.org/wiki/Function_(mathematics))"
 
@@ -244,6 +262,14 @@ def test_extract_sources_from_text_keeps_balanced_markdown_url_title():
             "title": "Function",
             "url": "https://en.wikipedia.org/wiki/Function_(mathematics)",
         }
+    ]
+
+
+def test_extract_sources_from_text_preserves_apostrophes_in_markdown_url():
+    raw = "[O'Reilly](https://example.com/O'Reilly)"
+
+    assert extract_sources_from_text(raw) == [
+        {"title": "O'Reilly", "url": "https://example.com/O'Reilly"}
     ]
 
 

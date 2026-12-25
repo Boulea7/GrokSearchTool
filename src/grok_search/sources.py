@@ -840,7 +840,7 @@ def extract_sources_from_text(text: str) -> list[dict]:
 
     source_text = text or ""
     for match in _MD_LINK_PREFIX_PATTERN.finditer(source_text):
-        url, end = _scan_url(source_text, match.start(2))
+        url, end = _scan_url(source_text, match.start(2), allow_apostrophe=True)
         if end >= len(source_text) or source_text[end] != ")":
             continue
         url = url.strip()

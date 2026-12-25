@@ -8,17 +8,28 @@ _URL_START_PATTERN = re.compile(r'https?://', re.IGNORECASE)
 _URL_DELIMITERS = frozenset('<>"\'`，。、；：！？》）】')
 
 
-def _scan_url(text: str, start: int) -> tuple[str, int]:
+def _scan_url(text: str, start: int, *, allow_apostrophe: bool = False) -> tuple[str, int]:
     """Scan a URL, treating only unmatched closing parentheses as boundaries."""
     index = start
     open_parentheses = 0
+    wrapper_open = start > 0 and text[start - 1] == "("
     while index < len(text):
         char = text[index]
-        if char.isspace() or char in _URL_DELIMITERS:
+        if char.isspace() or (char in _URL_DELIMITERS and not (allow_apostrophe and char == "'")):
             break
         if char == '(':
             open_parentheses += 1
         elif char == ')':
+            # A URL in prose or a Markdown destination may contain an unmatched
+            # opening parenthesis. When the URL itself started after the wrapper
+            # opening, a terminal close is the wrapper delimiter in that case.
+            if wrapper_open and open_parentheses == 1 and (
+                index + 1 == len(text)
+                or text[index + 1].isspace()
+                or text[index + 1] in _URL_DELIMITERS
+                or text[index + 1] in ".,;:!"
+            ):
+                break
             if open_parentheses == 0:
                 break
             open_parentheses -= 1
@@ -30,13 +41,19 @@ def extract_unique_urls(text: str) -> list[str]:
     """从文本中提取所有唯一 URL，按首次出现顺序排列"""
     seen: set[str] = set()
     urls: list[str] = []
-    for m in _URL_START_PATTERN.finditer(text):
-        url, _ = _scan_url(text, m.start())
+    search_start = 0
+    while (m := _URL_START_PATTERN.search(text, search_start)) is not None:
+        url, end = _scan_url(
+            text,
+            m.start(),
+            allow_apostrophe=m.start() > 0 and text[m.start() - 1] == "(",
+        )
         url = url.rstrip('.,;:!?*_')
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
         if dedupe_key not in seen:
             seen.add(dedupe_key)
             urls.append(url)
+        search_start = max(end, m.end())
     return urls
 
 
