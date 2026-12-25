@@ -2,7 +2,9 @@ from typing import List
 import re
 from .providers.base import SearchResult
 
-_URL_PATTERN = re.compile(r'https?://[^\s<>"\'`，。、；：！？》）】\)]+', re.IGNORECASE)
+# Keep closing parentheses in the match because they are valid URL path
+# characters.  ``extract_unique_urls`` removes only unmatched wrappers below.
+_URL_PATTERN = re.compile(r'https?://[^\s<>"\'`，。、；：！？》）】]+', re.IGNORECASE)
 
 
 def extract_unique_urls(text: str) -> list[str]:
@@ -11,6 +13,11 @@ def extract_unique_urls(text: str) -> list[str]:
     urls: list[str] = []
     for m in _URL_PATTERN.finditer(text):
         url = m.group().rstrip('.,;:!?*_')
+        # Markdown commonly wraps a URL in a closing ``)`` while URLs such as
+        # Wikipedia titles can contain balanced parentheses in their path.
+        # Remove only wrappers that have no corresponding opening parenthesis.
+        while url.endswith(")") and url.count(")") > url.count("("):
+            url = url[:-1]
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
         if dedupe_key not in seen:
             seen.add(dedupe_key)

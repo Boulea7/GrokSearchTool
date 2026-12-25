@@ -213,6 +213,22 @@ def test_extract_unique_urls_strips_trailing_markdown_emphasis():
     assert urls == ["https://fastapi.tiangolo.com/"]
 
 
+def test_extract_unique_urls_preserves_balanced_parentheses_in_url_path():
+    raw = "See https://en.wikipedia.org/wiki/Function_(mathematics)."
+
+    urls = extract_unique_urls(raw)
+
+    assert urls == ["https://en.wikipedia.org/wiki/Function_(mathematics)"]
+
+
+def test_extract_unique_urls_strips_markdown_wrapper_after_balanced_parentheses():
+    raw = "[Function](https://en.wikipedia.org/wiki/Function_(mathematics))"
+
+    urls = extract_unique_urls(raw)
+
+    assert urls == ["https://en.wikipedia.org/wiki/Function_(mathematics)"]
+
+
 def test_extract_unique_urls_accepts_mixed_case_scheme():
     raw = "Official docs: HTTPS://fastapi.tiangolo.com/"
 
