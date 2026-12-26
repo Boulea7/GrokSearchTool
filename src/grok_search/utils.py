@@ -2,16 +2,74 @@ from typing import List
 import re
 from .providers.base import SearchResult
 
-_URL_PATTERN = re.compile(r'https?://[^\s<>"\'`，。、；：！？》）】\)]+', re.IGNORECASE)
+# Keep balanced closing parentheses in URL paths while treating unmatched
+# closing parentheses as surrounding prose or Markdown delimiters.
+_URL_START_PATTERN = re.compile(r'https?://', re.IGNORECASE)
+# A Markdown destination may be followed by spaces, tabs and one line ending.
+_MD_LINK_END_PATTERN = re.compile(r"[ \t]*(?:(?:\r\n?|\n)[ \t]*)?\)")
+_URL_DELIMITERS = frozenset('<>"\'`，。、；：！？》）】')
+
+
+def _scan_url(
+    text: str, start: int, *, markdown_destination: bool = False
+) -> tuple[str, int]:
+    """Scan a URL, treating only unmatched closing parentheses as boundaries."""
+    index = start
+    open_parentheses = 0
+    wrapper_open = start > 0 and text[start - 1] == "("
+    while index < len(text):
+        char = text[index]
+        if char.isspace():
+            break
+        # A Markdown destination ends at whitespace, an angle bracket, or its
+        # closing wrapper. Punctuation such as apostrophes and full-width
+        # commas can be part of the destination and must be preserved.
+        if markdown_destination and char in "<>":
+            break
+        if not markdown_destination and char in _URL_DELIMITERS:
+            break
+        if char == '(':
+            open_parentheses += 1
+        elif char == ')':
+            # In prose a terminal close can belong to the surrounding text.
+            # Markdown has its own delimiter after the balanced destination.
+            if not markdown_destination and wrapper_open and open_parentheses == 1 and (
+                index + 1 == len(text)
+                or text[index + 1].isspace()
+                or text[index + 1] in _URL_DELIMITERS
+                or text[index + 1] in ".,;:!"
+            ):
+                break
+            if open_parentheses == 0:
+                break
+            open_parentheses -= 1
+        index += 1
+    return text[start:index], index
+
+
+def _is_markdown_destination(text: str, start: int) -> bool:
+    """Return whether a URL starts immediately after a Markdown link prefix."""
+    if start < 3 or text[start - 2 : start] != "](":
+        return False
+    title_start = text.rfind("[", 0, start - 2)
+    return title_start >= 0 and "]" not in text[title_start + 1 : start - 2]
 
 
 def extract_unique_urls(text: str) -> list[str]:
     """从文本中提取所有唯一 URL，按首次出现顺序排列"""
     seen: set[str] = set()
     urls: list[str] = []
-    for m in _URL_PATTERN.finditer(text):
-        url = m.group().rstrip('.,;:!?*_')
-        dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
+    search_start = 0
+    while (m := _URL_START_PATTERN.search(text, search_start)) is not None:
+        markdown = _is_markdown_destination(text, m.start())
+        url, end = _scan_url(text, m.start(), markdown_destination=markdown)
+        if not markdown or not _MD_LINK_END_PATTERN.match(text, end):
+            url = url.rstrip('.,;:!?*_')
+        search_start = max(end, m.end())
+        scheme = m.group()
+        if len(url) <= len(scheme):
+            continue
+        dedupe_key = scheme.lower() + url[len(scheme):]
         if dedupe_key not in seen:
             seen.add(dedupe_key)
             urls.append(url)

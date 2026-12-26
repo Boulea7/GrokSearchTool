@@ -4,6 +4,7 @@ import pytest
 
 from grok_search.sources import (
     SourcesCache,
+    extract_sources_from_text,
     merge_sources,
     new_session_id,
     sanitize_answer_text,
@@ -205,12 +206,150 @@ Prompt injection is a technique that tries to manipulate an LLM's instructions.
     assert cleaned == raw.strip()
 
 
+@pytest.mark.parametrize("prefix", ["`https://`", "HTTP://", "[scheme](https://)", "https://."])
+def test_bare_scheme_is_not_a_source(prefix):
+    assert extract_unique_urls(prefix) == []
+    assert extract_sources_from_text(prefix) == []
+    assert extract_unique_urls(f"{prefix} https://example.com/") == ["https://example.com/"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "For [A](https://example.com/ the syntax is unfinished.",
+        "[A](https://example.com/a_(b)",
+        "[scheme](https://)",
+        "Use [A](https://example.com/) to sign in.",
+    ],
+)
+def test_incomplete_links_and_prose_stay_in_the_answer(line):
+    raw = f"Explanation.\n\n{line}\n- [B](https://other.example/)"
+
+    assert split_answer_and_sources(raw) == (raw, [])
+
+
+def test_complete_balanced_links_still_form_a_source_block():
+    raw = "Explanation.\n\n- [A](https://example.com/a_(b) )\n- [B](https://other.example/)"
+
+    assert split_answer_and_sources(raw) == (
+        "Explanation.",
+        [{"title": "A", "url": "https://example.com/a_(b)"}, {"title": "B", "url": "https://other.example/"}],
+    )
+
+
 def test_extract_unique_urls_strips_trailing_markdown_emphasis():
     raw = "Official docs: **https://fastapi.tiangolo.com/**"
 
     urls = extract_unique_urls(raw)
 
     assert urls == ["https://fastapi.tiangolo.com/"]
+
+
+def test_extract_unique_urls_preserves_balanced_parentheses_in_url_path():
+    raw = "See https://en.wikipedia.org/wiki/Function_(mathematics)."
+
+    urls = extract_unique_urls(raw)
+
+    assert urls == ["https://en.wikipedia.org/wiki/Function_(mathematics)"]
+
+
+def test_extract_unique_urls_strips_markdown_wrapper_after_balanced_parentheses():
+    raw = "[Function](https://en.wikipedia.org/wiki/Function_(mathematics))"
+
+    urls = extract_unique_urls(raw)
+
+    assert urls == ["https://en.wikipedia.org/wiki/Function_(mathematics)"]
+
+
+def test_extract_unique_urls_stops_at_adjacent_markdown_link_wrapper():
+    raw = "[A](https://a.example/),[B](https://b.example/)"
+
+    assert extract_unique_urls(raw) == ["https://a.example/", "https://b.example/"]
+
+
+def test_extract_unique_urls_skips_embedded_scheme_matches():
+    raw = "[Proxy](https://proxy.example/?url=https://target.example/article)"
+
+    assert extract_unique_urls(raw) == ["https://proxy.example/?url=https://target.example/article"]
+
+
+def test_extract_unique_urls_strips_wrapper_after_unmatched_url_parenthesis():
+    raw = "(https://example.com/a_(b)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/a_(b"]
+
+
+def test_extract_unique_urls_keeps_prose_punctuation_boundaries():
+    raw = "(https://example.com/，详见说明)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/"]
+
+
+def test_extract_unique_urls_splits_adjacent_prose_urls_on_unicode_punctuation():
+    raw = "(https://a.example/；https://b.example/)"
+
+    assert extract_unique_urls(raw) == ["https://a.example/", "https://b.example/"]
+
+
+def test_extract_sources_from_text_keeps_prose_punctuation_boundaries():
+    raw = "(https://a.example/；https://b.example/)"
+
+    assert extract_sources_from_text(raw) == [
+        {"url": "https://a.example/"},
+        {"url": "https://b.example/"},
+    ]
+
+
+def test_extract_unique_urls_keeps_query_after_balanced_parentheses():
+    raw = "[Function](https://example.com/a_(b)?x=1)"
+
+    assert extract_unique_urls(raw) == ["https://example.com/a_(b)?x=1"]
+
+
+def test_extract_sources_from_text_keeps_balanced_markdown_url_title():
+    raw = "[Function](https://en.wikipedia.org/wiki/Function_(mathematics))"
+
+    assert extract_sources_from_text(raw) == [
+        {
+            "title": "Function",
+            "url": "https://en.wikipedia.org/wiki/Function_(mathematics)",
+        }
+    ]
+
+
+@pytest.mark.parametrize("padding", [" ", "\t", "\n", " \r\n\t"])
+@pytest.mark.parametrize(
+    "url",
+    ["https://example.com/", "https://example.com/a_(b)", "https://example.com/a_(b).txt_"],
+)
+def test_markdown_link_allows_whitespace_before_closing_parenthesis(url, padding):
+    raw = f"[Example]({url}{padding})"
+
+    assert extract_sources_from_text(raw) == [{"title": "Example", "url": url}]
+    assert extract_unique_urls(raw) == [url]
+
+
+@pytest.mark.parametrize("suffix", [" more text)", "\n\n)", " "])
+def test_incomplete_markdown_link_does_not_attach_title(suffix):
+    raw = f"[Example](https://example.com/{suffix}"
+
+    assert extract_sources_from_text(raw) == [{"url": "https://example.com/"}]
+
+
+def test_extract_sources_from_text_preserves_apostrophes_in_markdown_url():
+    raw = "[O'Reilly](https://example.com/O'Reilly)"
+
+    assert extract_sources_from_text(raw) == [
+        {"title": "O'Reilly", "url": "https://example.com/O'Reilly"}
+    ]
+
+
+def test_extract_sources_from_text_preserves_unicode_punctuation_in_markdown_url():
+    raw = "[中文](https://zh.wikipedia.org/wiki/你好，世界)"
+
+    assert extract_sources_from_text(raw) == [
+        {"title": "中文", "url": "https://zh.wikipedia.org/wiki/你好，世界"}
+    ]
 
 
 def test_extract_unique_urls_accepts_mixed_case_scheme():
