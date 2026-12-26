@@ -206,6 +206,37 @@ Prompt injection is a technique that tries to manipulate an LLM's instructions.
     assert cleaned == raw.strip()
 
 
+@pytest.mark.parametrize("prefix", ["`https://`", "HTTP://", "[scheme](https://)", "https://."])
+def test_bare_scheme_is_not_a_source(prefix):
+    assert extract_unique_urls(prefix) == []
+    assert extract_sources_from_text(prefix) == []
+    assert extract_unique_urls(f"{prefix} https://example.com/") == ["https://example.com/"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "For [A](https://example.com/ the syntax is unfinished.",
+        "[A](https://example.com/a_(b)",
+        "[scheme](https://)",
+        "Use [A](https://example.com/) to sign in.",
+    ],
+)
+def test_incomplete_links_and_prose_stay_in_the_answer(line):
+    raw = f"Explanation.\n\n{line}\n- [B](https://other.example/)"
+
+    assert split_answer_and_sources(raw) == (raw, [])
+
+
+def test_complete_balanced_links_still_form_a_source_block():
+    raw = "Explanation.\n\n- [A](https://example.com/a_(b) )\n- [B](https://other.example/)"
+
+    assert split_answer_and_sources(raw) == (
+        "Explanation.",
+        [{"title": "A", "url": "https://example.com/a_(b)"}, {"title": "B", "url": "https://other.example/"}],
+    )
+
+
 def test_extract_unique_urls_strips_trailing_markdown_emphasis():
     raw = "Official docs: **https://fastapi.tiangolo.com/**"
 

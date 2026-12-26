@@ -65,11 +65,14 @@ def extract_unique_urls(text: str) -> list[str]:
         url, end = _scan_url(text, m.start(), markdown_destination=markdown)
         if not markdown or not _MD_LINK_END_PATTERN.match(text, end):
             url = url.rstrip('.,;:!?*_')
-        dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
+        search_start = max(end, m.end())
+        scheme = m.group()
+        if len(url) <= len(scheme):
+            continue
+        dedupe_key = scheme.lower() + url[len(scheme):]
         if dedupe_key not in seen:
             seen.add(dedupe_key)
             urls.append(url)
-        search_start = max(end, m.end())
     return urls
 
 

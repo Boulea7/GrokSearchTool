@@ -15,9 +15,6 @@ from .utils import _MD_LINK_END_PATTERN, _scan_url, extract_unique_urls
 
 
 _MD_LINK_PREFIX_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://)", re.IGNORECASE)
-# Kept for link-only line detection. URL extraction uses the balanced scanner
-# above instead of a regex that cannot represent nested parentheses.
-_MD_LINK_PATTERN = re.compile(r"\[[^\]]+\]\(https?://", re.IGNORECASE)
 _SOURCES_HEADING_PATTERN = re.compile(
     r"(?im)^"
     r"(?:#{1,6}\s*)?"
@@ -668,16 +665,24 @@ def _split_details_block_sources(text: str) -> tuple[str, list[dict]] | None:
     return answer, sources
 
 
+def _markdown_destination(text: str, prefix: re.Match[str]) -> tuple[str, int] | None:
+    url, end = _scan_url(text, prefix.start(2), markdown_destination=True)
+    closing = _MD_LINK_END_PATTERN.match(text, end)
+    if not closing or end <= prefix.end(2):
+        return None
+    return url, closing.end()
+
+
 def _is_link_only_line(line: str) -> bool:
     stripped = re.sub(r"^\s*(?:[-*]|\d+\.)\s*", "", line).strip()
     if not stripped:
         return False
-    normalized_url = _normalize_url(stripped)
-    if normalized_url:
-        return True
-    if _MD_LINK_PATTERN.search(stripped):
-        return True
-    return False
+    # A link embedded in a sentence must not cause the answer to be truncated.
+    prefix = _MD_LINK_PREFIX_PATTERN.match(stripped)
+    if prefix:
+        destination = _markdown_destination(stripped, prefix)
+        return destination is not None and destination[1] == len(stripped)
+    return not re.search(r"\s", stripped) and bool(_normalize_url(stripped))
 
 
 def _is_inside_fenced_code_block(text: str, index: int) -> bool:
@@ -840,13 +845,11 @@ def extract_sources_from_text(text: str) -> list[dict]:
 
     source_text = text or ""
     for match in _MD_LINK_PREFIX_PATTERN.finditer(source_text):
-        url, end = _scan_url(
-            source_text, match.start(2), markdown_destination=True
-        )
-        if not _MD_LINK_END_PATTERN.match(source_text, end):
+        destination = _markdown_destination(source_text, match)
+        if destination is None:
             continue
-        url = url.strip()
-        if not url or url in seen:
+        url, _ = destination
+        if url in seen:
             continue
         seen.add(url)
         title = match.group(1).strip()
