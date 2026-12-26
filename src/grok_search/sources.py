@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 from .config import config
-from .utils import _scan_url, extract_unique_urls
+from .utils import _MD_LINK_END_PATTERN, _scan_url, extract_unique_urls
 
 
 _MD_LINK_PREFIX_PATTERN = re.compile(r"\[([^\]]+)\]\((https?://)", re.IGNORECASE)
@@ -843,7 +843,7 @@ def extract_sources_from_text(text: str) -> list[dict]:
         url, end = _scan_url(
             source_text, match.start(2), markdown_destination=True
         )
-        if end >= len(source_text) or source_text[end] != ")":
+        if not _MD_LINK_END_PATTERN.match(source_text, end):
             continue
         url = url.strip()
         if not url or url in seen:

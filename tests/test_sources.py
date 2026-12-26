@@ -286,6 +286,25 @@ def test_extract_sources_from_text_keeps_balanced_markdown_url_title():
     ]
 
 
+@pytest.mark.parametrize("padding", [" ", "\t", "\n", " \r\n\t"])
+@pytest.mark.parametrize(
+    "url",
+    ["https://example.com/", "https://example.com/a_(b)", "https://example.com/a_(b).txt_"],
+)
+def test_markdown_link_allows_whitespace_before_closing_parenthesis(url, padding):
+    raw = f"[Example]({url}{padding})"
+
+    assert extract_sources_from_text(raw) == [{"title": "Example", "url": url}]
+    assert extract_unique_urls(raw) == [url]
+
+
+@pytest.mark.parametrize("suffix", [" more text)", "\n\n)", " "])
+def test_incomplete_markdown_link_does_not_attach_title(suffix):
+    raw = f"[Example](https://example.com/{suffix}"
+
+    assert extract_sources_from_text(raw) == [{"url": "https://example.com/"}]
+
+
 def test_extract_sources_from_text_preserves_apostrophes_in_markdown_url():
     raw = "[O'Reilly](https://example.com/O'Reilly)"
 

@@ -5,6 +5,8 @@ from .providers.base import SearchResult
 # Keep balanced closing parentheses in URL paths while treating unmatched
 # closing parentheses as surrounding prose or Markdown delimiters.
 _URL_START_PATTERN = re.compile(r'https?://', re.IGNORECASE)
+# A Markdown destination may be followed by spaces, tabs and one line ending.
+_MD_LINK_END_PATTERN = re.compile(r"[ \t]*(?:(?:\r\n?|\n)[ \t]*)?\)")
 _URL_DELIMITERS = frozenset('<>"\'`，。、；：！？》）】')
 
 
@@ -29,10 +31,9 @@ def _scan_url(
         if char == '(':
             open_parentheses += 1
         elif char == ')':
-            # A URL in prose or a Markdown destination may contain an unmatched
-            # opening parenthesis. When the URL itself started after the wrapper
-            # opening, a terminal close is the wrapper delimiter in that case.
-            if wrapper_open and open_parentheses == 1 and (
+            # In prose a terminal close can belong to the surrounding text.
+            # Markdown has its own delimiter after the balanced destination.
+            if not markdown_destination and wrapper_open and open_parentheses == 1 and (
                 index + 1 == len(text)
                 or text[index + 1].isspace()
                 or text[index + 1] in _URL_DELIMITERS
@@ -60,12 +61,10 @@ def extract_unique_urls(text: str) -> list[str]:
     urls: list[str] = []
     search_start = 0
     while (m := _URL_START_PATTERN.search(text, search_start)) is not None:
-        url, end = _scan_url(
-            text,
-            m.start(),
-            markdown_destination=_is_markdown_destination(text, m.start()),
-        )
-        url = url.rstrip('.,;:!?*_')
+        markdown = _is_markdown_destination(text, m.start())
+        url, end = _scan_url(text, m.start(), markdown_destination=markdown)
+        if not markdown or not _MD_LINK_END_PATTERN.match(text, end):
+            url = url.rstrip('.,;:!?*_')
         dedupe_key = re.sub(r"^(https?)://", lambda match: match.group(1).lower() + "://", url, count=1, flags=re.IGNORECASE)
         if dedupe_key not in seen:
             seen.add(dedupe_key)
